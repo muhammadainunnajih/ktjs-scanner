@@ -5,14 +5,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pemindai QR KTJS</title>
-
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <style>
-* {
-  box-sizing: border-box;
-}
-
+* { box-sizing: border-box; }
 body {
   font-family: Arial, sans-serif;
   background: #f1f5f9;
@@ -20,55 +16,35 @@ body {
   padding: 18px;
   color: #17324d;
 }
-
 .card {
   max-width: 480px;
   margin: 20px auto;
-  background: #fff;
+  background: white;
   padding: 22px;
   border-radius: 18px;
   box-shadow: 0 5px 25px #0001;
 }
-
-h2 {
-  text-align: center;
-  margin: 5px 0 10px;
-}
-
+h2 { text-align: center; margin: 5px 0 10px; }
 p {
   text-align: center;
   color: #64748b;
   font-size: 14px;
   line-height: 1.5;
 }
-
-#reader {
-  width: 100%;
-  margin: 18px auto;
-}
-
+#reader { width: 100%; margin: 18px auto; }
 button {
   width: 100%;
   padding: 14px;
   border: 0;
   border-radius: 10px;
   background: #1769aa;
-  color: #fff;
+  color: white;
   font-size: 16px;
   font-weight: bold;
   margin-top: 10px;
-  cursor: pointer;
 }
-
-button.secondary {
-  background: #64748b;
-}
-
-button:disabled {
-  opacity: .55;
-  cursor: wait;
-}
-
+button.secondary { background: #64748b; }
+button:disabled { opacity: .55; }
 #status {
   padding: 12px;
   background: #eff6ff;
@@ -78,44 +54,19 @@ button:disabled {
   margin-top: 15px;
   line-height: 1.5;
 }
-
-#result {
-  word-break: break-all;
-  background: #f1f5f9;
-  padding: 12px;
-  border-radius: 8px;
-  margin-top: 12px;
-  display: none;
-}
 </style>
 </head>
 
 <body>
-
 <div class="card">
   <h2>Pemindai QR KTJS</h2>
-
-  <p>
-    Arahkan kamera HP atau laptop ke QR kartu siswa.
-    Setelah QR terbaca, hasilnya otomatis dikirim kembali
-    ke aplikasi KTJS.
-  </p>
+  <p>Arahkan kamera belakang HP ke QR kartu siswa. Hasil pemindaian akan dikirim kembali ke aplikasi KTJS.</p>
 
   <div id="reader"></div>
+  <div id="status">Tekan tombol mulai untuk mengaktifkan kamera.</div>
 
-  <div id="status">
-    Tekan tombol mulai untuk mengaktifkan kamera.
-  </div>
-
-  <div id="result"></div>
-
-  <button id="startBtn" onclick="startScanner()">
-    MULAI PINDAI QR
-  </button>
-
-  <button class="secondary" onclick="closePage()">
-    TUTUP PEMINDAI
-  </button>
+  <button id="startBtn" onclick="startScanner()">MULAI PINDAI QR</button>
+  <button class="secondary" onclick="closePage()">TUTUP PEMINDAI</button>
 </div>
 
 <script>
@@ -130,20 +81,15 @@ function setStatus(message) {
   statusEl.textContent = message;
 }
 
-// Memeriksa alamat aplikasi Google Apps Script
 function getTargetOrigin() {
-  const value =
-    new URLSearchParams(window.location.search)
-      .get('targetOrigin') || '';
+  const value = new URLSearchParams(location.search).get('targetOrigin') || '';
 
   try {
     const u = new URL(value);
-
     if (u.protocol !== 'https:') return '';
 
     const host = u.hostname;
-
-    const validHost =
+    const valid =
       host === 'script.google.com' ||
       host.endsWith('.script.google.com') ||
       host.endsWith('-script.google.com') ||
@@ -151,16 +97,12 @@ function getTargetOrigin() {
       host.endsWith('.script.googleusercontent.com') ||
       host.endsWith('-script.googleusercontent.com');
 
-    if (!validHost) return '';
-
-    return u.origin;
-
+    return valid ? u.origin : '';
   } catch (e) {
     return '';
   }
 }
 
-// Menghentikan kamera
 async function stopCamera() {
   if (!scanner) return;
 
@@ -168,9 +110,7 @@ async function stopCamera() {
   scanner = null;
 
   try {
-    if (active.isScanning) {
-      await active.stop();
-    }
+    if (active.isScanning) await active.stop();
   } catch (e) {}
 
   try {
@@ -178,104 +118,63 @@ async function stopCamera() {
   } catch (e) {}
 }
 
-// Memulai pemindaian QR
 async function startScanner() {
   if (scanning || alreadySent) return;
+
+  const targetOrigin = getTargetOrigin();
+
+  if (!targetOrigin) {
+    setStatus('Alamat aplikasi KTJS tidak valid. Buka pemindai dari tombol di aplikasi KTJS.');
+    return;
+  }
+
+  if (!window.opener || window.opener.closed) {
+    setStatus('Aplikasi KTJS tidak terhubung. Buka pemindai dari tombol di aplikasi KTJS.');
+    return;
+  }
+
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    setStatus('Browser tidak mendukung kamera. Gunakan Google Chrome terbaru.');
+    return;
+  }
+
+  if (typeof Html5Qrcode === 'undefined') {
+    setStatus('Pustaka pemindai belum termuat. Periksa koneksi internet.');
+    return;
+  }
 
   scanning = true;
   startBtn.disabled = true;
 
   try {
-    if (
-      !window.isSecureContext ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      throw new Error(
-        'Kamera membutuhkan browser terbaru dan alamat HTTPS.'
-      );
-    }
-
-    if (typeof Html5Qrcode === 'undefined') {
-      throw new Error(
-        'Pustaka QR belum termuat. Periksa koneksi internet.'
-      );
-    }
-
-    if (!window.opener || window.opener.closed) {
-      throw new Error(
-        'Aplikasi KTJS tidak terhubung. Tutup halaman ini dan tekan Pindai QR dari aplikasi KTJS.'
-      );
-    }
-
-    const targetOrigin = getTargetOrigin();
-
-    if (!targetOrigin) {
-      throw new Error(
-        'Alamat aplikasi KTJS tidak valid. Buka pemindai dari tombol di aplikasi KTJS.'
-      );
-    }
-
-    setStatus('Meminta izin kamera...');
-
-    const permission =
-      await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false
-      });
-
-    permission.getTracks().forEach(track => track.stop());
-
-    const cameras = await Html5Qrcode.getCameras();
-
-    if (!cameras.length) {
-      throw new Error(
-        'Kamera tidak ditemukan pada perangkat ini.'
-      );
-    }
-
-    const selected =
-      cameras.find(c =>
-        /back|rear|environment|belakang/i.test(c.label)
-      ) || cameras[0];
+    setStatus('Mengaktifkan kamera belakang HP...');
 
     scanner = new Html5Qrcode('reader');
 
-    setStatus('Kamera sedang diaktifkan...');
-
     await scanner.start(
-      selected.id,
+      { facingMode: 'environment' },
       {
         fps: 10,
-        qrbox: {
-          width: 230,
-          height: 230
+        qrbox: function(viewWidth, viewHeight) {
+          const size = Math.floor(Math.min(viewWidth, viewHeight) * 0.7);
+          return { width: size, height: size };
         },
         aspectRatio: 1
       },
-
-      async decodedText => {
+      async function(decodedText) {
         if (alreadySent) return;
 
         const token = String(decodedText || '').trim();
 
         if (!token || token.length > 250) {
-          setStatus(
-            'Isi QR tidak valid. Coba pindai kembali.'
-          );
+          setStatus('QR tidak valid. Silakan coba kembali.');
           return;
         }
 
         alreadySent = true;
         scanning = false;
 
-        setStatus(
-          'QR berhasil dibaca. Mengirim hasil ke aplikasi KTJS...'
-        );
-
-        const resultEl = document.getElementById('result');
-        resultEl.style.display = 'block';
-        resultEl.textContent = 'QR berhasil dibaca.';
+        setStatus('QR berhasil dibaca. Mengirim data ke aplikasi KTJS...');
 
         await stopCamera();
 
@@ -288,47 +187,42 @@ async function startScanner() {
             targetOrigin
           );
 
-          setStatus(
-            'QR berhasil dikirim ke aplikasi KTJS. Halaman ini akan tertutup otomatis.'
-          );
-
-          setTimeout(() => window.close(), 900);
+          setStatus('QR berhasil dikirim. Pemindai akan ditutup otomatis.');
+          setTimeout(function() {
+            window.close();
+          }, 1000);
 
         } catch (e) {
           alreadySent = false;
           startBtn.disabled = false;
-
-          setStatus(
-            'Gagal mengirim hasil QR. Tutup halaman ini dan ulangi dari aplikasi KTJS.'
-          );
+          setStatus('Gagal mengirim QR. Silakan ulangi.');
         }
       },
-
-      () => {}
+      function(errorMessage) {
+        // Pesan saat QR belum ditemukan diabaikan.
+      }
     );
 
-    setStatus(
-      'Kamera aktif. Arahkan QR kartu siswa ke kamera.'
-    );
-
-    scanning = true;
+    setStatus('Kamera aktif. Arahkan QR kartu siswa ke kamera belakang.');
 
   } catch (e) {
     scanning = false;
     startBtn.disabled = false;
+    await stopCamera();
 
     setStatus(
-      'Gagal: ' + (e && e.message ? e.message : e)
+      'Gagal mengaktifkan kamera: ' +
+      (e && e.message ? e.message : e) +
+      '. Tutup aplikasi lain yang menggunakan kamera, lalu coba kembali.'
     );
   }
 }
 
-// Menutup halaman pemindai
 async function closePage() {
+  scanning = false;
   await stopCamera();
   window.close();
 }
 </script>
-
 </body>
 </html>
