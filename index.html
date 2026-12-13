@@ -37,7 +37,7 @@ function getTargetOrigin(){
     const u = new URL(value);
     if (u.protocol !== 'https:') return '';
     // Hanya origin Google Apps Script yang boleh menerima hasil QR.
-    if (!/(^|\.)script\.google\.com$|(^|\.)script\.googleusercontent\.com$/.test(u.hostname)) return '';
+    if (!/(?:^|[-.])script\.google\.com$|(?:^|[-.])script\.googleusercontent\.com$/.test(u.hostname)) return '';
     return u.origin;
   } catch(e) { return ''; }
 }
