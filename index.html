@@ -1,0 +1,134 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pemindai QR KTJS</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    *{box-sizing:border-box}
+    body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:20px;color:#17324d}
+    .card{max-width:480px;margin:25px auto;background:white;padding:22px;border-radius:18px;box-shadow:0 5px 25px #0001}
+    h2{text-align:center;margin-top:5px}
+    p{text-align:center;color:#64748b;font-size:14px}
+    #reader{width:100%;margin:20px auto}
+    button{width:100%;padding:14px;border:0;border-radius:10px;background:#1769aa;color:white;font-size:16px;font-weight:bold;margin-top:10px;cursor:pointer}
+    button.secondary{background:#64748b}
+    #status{padding:12px;background:#eff6ff;border-radius:9px;text-align:center;font-size:14px;margin-top:15px}
+    #result{word-break:break-all;background:#f1f5f9;padding:12px;border-radius:8px;margin-top:12px;display:none}
+  </style>
+</head>
+<body>
+<div class="card">
+  <h2>Pemindai QR KTJS</h2>
+  <p>Arahkan kamera HP atau laptop ke QR kartu siswa.</p>
+
+  <div id="reader"></div>
+  <div id="status">Tekan tombol mulai untuk mengaktifkan kamera.</div>
+  <div id="result"></div>
+
+  <button id="startBtn" onclick="startScanner()">MULAI PINDAI QR</button>
+  <button class="secondary" onclick="closePage()">TUTUP PEMINDAI</button>
+</div>
+
+<script>
+let scanner = null;
+let busy = false;
+
+function status(message) {
+  document.getElementById('status').textContent = message;
+}
+
+async function startScanner() {
+  if (busy) return;
+  busy = true;
+  document.getElementById('startBtn').disabled = true;
+
+  try {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Browser tidak mendukung kamera. Pastikan membuka alamat HTTPS.');
+    }
+
+    if (typeof Html5Qrcode === 'undefined') {
+      throw new Error('Library QR gagal dimuat. Periksa koneksi internet.');
+    }
+
+    status('Meminta izin kamera...');
+
+    const permission = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false
+    });
+    permission.getTracks().forEach(track => track.stop());
+
+    const cameras = await Html5Qrcode.getCameras();
+    if (!cameras.length) throw new Error('Kamera tidak ditemukan.');
+
+    const selected = cameras.find(c =>
+      /back|rear|environment|belakang/i.test(c.label)
+    ) || cameras[0];
+
+    scanner = new Html5Qrcode('reader');
+
+    status('Kamera sedang diaktifkan...');
+
+    await scanner.start(
+      selected.id,
+      {
+        fps: 10,
+        qrbox: { width: 230, height: 230 },
+        aspectRatio: 1
+      },
+      async decodedText => {
+        if (!busy) return;
+        busy = false;
+
+        const token = String(decodedText || '').trim();
+        status('QR berhasil dibaca.');
+
+        document.getElementById('result').style.display = 'block';
+        document.getElementById('result').textContent = 'Hasil: ' + token;
+
+        try {
+          await scanner.stop();
+          await scanner.clear();
+        } catch (e) {}
+
+        scanner = null;
+
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({
+            type: 'KTJS_QR_SCANNED',
+            token: token
+          }, '*');
+
+          status('QR berhasil dikirim ke aplikasi KTJS. Anda dapat menutup halaman ini.');
+          setTimeout(() => window.close(), 1200);
+        } else {
+          status('Aplikasi KTJS tidak ditemukan. Salin hasil QR di atas dan masukkan ke aplikasi.');
+        }
+      },
+      () => {}
+    );
+
+    status('Kamera aktif. Arahkan QR kartu siswa ke kamera.');
+
+    busy = false;
+  } catch (e) {
+    busy = false;
+    document.getElementById('startBtn').disabled = false;
+    status('Gagal: ' + (e.message || e));
+  }
+}
+
+async function closePage() {
+  try {
+    if (scanner && scanner.isScanning) await scanner.stop();
+    if (scanner) await scanner.clear();
+  } catch (e) {}
+  window.close();
+}
+</script>
+</body>
+</html>
